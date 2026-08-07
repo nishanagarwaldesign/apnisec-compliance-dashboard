@@ -1,0 +1,874 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>ApniSec — Export flow prototype</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;450;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#050706;
+  --surface:#0A0D0B;
+  --surface-hi:#101512;
+  --surface-hover:#151B17;
+  --line:#1A231E;
+  --line-hi:#28352E;
+  --text:#E9F0EB;
+  --text-2:#8E9C94;
+  --text-3:#5B6961;
+  --accent:#2FE3A5;
+  --accent-hi:#5CEDBB;
+  --accent-dim:#146F52;
+  --accent-ghost:rgba(47,227,165,.12);
+  --accent-ghost-hi:rgba(47,227,165,.2);
+  --red:#F04438;
+  --amber:#F5A524;
+  --r-sm:6px; --r-md:9px; --r-lg:13px;
+  --ease:cubic-bezier(.22,.68,.28,1);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{
+  background:var(--bg);
+  color:var(--text);
+  font-family:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
+  font-size:13px;
+  line-height:1.45;
+  -webkit-font-smoothing:antialiased;
+  overflow:hidden;
+}
+button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:3px}
+.mono{font-family:'JetBrains Mono',ui-monospace,monospace}
+
+/* ── app chrome ───────────────────────────────────────── */
+.app{display:flex;height:100vh}
+.rail{
+  width:48px;flex:none;background:var(--surface);
+  border-right:1px solid var(--line);
+  display:flex;flex-direction:column;align-items:center;
+  padding:14px 0;gap:20px;
+}
+.rail .glyph{width:18px;height:18px;border-radius:5px;background:var(--line-hi);opacity:.55}
+.rail .glyph.on{background:var(--accent);opacity:.85}
+.rail .spacer{flex:1}
+
+.main{flex:1;display:flex;flex-direction:column;min-width:0}
+.topbar{
+  height:48px;flex:none;background:var(--surface);
+  border-bottom:1px solid var(--line);
+  display:flex;align-items:center;gap:10px;padding:0 12px 0 14px;
+}
+.wsname{font-weight:500;letter-spacing:-.01em}
+.wschev{color:var(--text-3)}
+.topbar .grow{flex:1}
+.searchbox{
+  display:flex;align-items:center;gap:8px;
+  width:min(280px,30vw);height:30px;padding:0 10px;
+  border:1px solid var(--line-hi);border-radius:var(--r-sm);
+  color:var(--text-3);font-size:12px;
+}
+.searchbox .kbd{margin-left:auto;font-size:10.5px;letter-spacing:.04em}
+.iconbtn{
+  width:30px;height:30px;border:1px solid var(--line-hi);border-radius:var(--r-sm);
+  display:grid;place-items:center;color:var(--text-2);
+  transition:background .13s var(--ease),color .13s var(--ease);
+}
+.iconbtn:hover{background:var(--surface-hover);color:var(--text)}
+.dot{position:absolute;width:5px;height:5px;border-radius:50%;background:var(--red);
+  transform:translate(9px,-8px)}
+
+/* the export control */
+.exportbtn{
+  display:flex;align-items:center;gap:7px;height:30px;padding:0 9px 0 11px;
+  border:1px solid var(--line-hi);border-radius:var(--r-sm);
+  color:var(--text);font-size:12.5px;font-weight:450;
+  transition:background .13s var(--ease),border-color .13s var(--ease);
+}
+.exportbtn:hover{background:var(--surface-hover);border-color:#36453D}
+.exportbtn[aria-expanded="true"]{background:var(--surface-hover);border-color:var(--accent-dim)}
+.exportbtn .chev{transition:transform .18s var(--ease);color:var(--text-3)}
+.exportbtn[aria-expanded="true"] .chev{transform:rotate(180deg)}
+
+/* ── ghosted dashboard behind ─────────────────────────── */
+.canvas{flex:1;padding:14px;overflow:hidden;opacity:.34;pointer-events:none}
+.grid{display:grid;grid-template-columns:1.5fr 1fr 1fr .8fr;grid-auto-rows:132px;gap:12px;height:100%}
+.gcard{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);padding:14px}
+.gcard .t{width:78px;height:7px;border-radius:3px;background:var(--line-hi);margin-bottom:14px}
+.gline{height:6px;border-radius:3px;background:var(--line-hi);margin-bottom:8px}
+.gring{width:74px;height:74px;border-radius:50%;border:9px solid var(--accent-dim);
+  border-right-color:var(--line-hi);border-bottom-color:var(--line-hi);margin:6px auto}
+.gbars{display:flex;align-items:flex-end;gap:7px;height:62px;margin-top:10px}
+.gbars i{flex:1;border-radius:2px}
+.span2{grid-row:span 2}
+
+/* ── menu ─────────────────────────────────────────────── */
+.menu{
+  position:fixed;z-index:60;width:276px;
+  background:var(--surface-hi);border:1px solid var(--line-hi);
+  border-radius:var(--r-md);padding:5px;
+  box-shadow:0 16px 44px rgba(0,0,0,.7),0 0 0 1px rgba(0,0,0,.4);
+  opacity:0;transform:translateY(-5px) scale(.985);pointer-events:none;
+  transition:opacity .14s var(--ease),transform .14s var(--ease);
+  transform-origin:top right;
+}
+.menu.open{opacity:1;transform:none;pointer-events:auto}
+.mitem{
+  display:flex;align-items:flex-start;gap:10px;width:100%;text-align:left;
+  padding:9px 10px;border-radius:var(--r-sm);
+  transition:background .1s var(--ease);
+}
+.mitem:hover{background:var(--surface-hover)}
+.mitem .mi{color:var(--text-2);margin-top:1px;flex:none}
+.mitem:hover .mi{color:var(--accent)}
+.mitem .ml{font-size:12.5px;font-weight:450;display:flex;align-items:center;gap:6px}
+.mitem .ms{font-size:11px;color:var(--text-3);margin-top:2px;line-height:1.4}
+.mdiv{height:1px;background:var(--line);margin:5px 6px}
+.mhead{font-size:10px;letter-spacing:.09em;text-transform:uppercase;color:var(--text-3);
+  padding:7px 10px 5px}
+
+/* ── scrim + drawer ───────────────────────────────────── */
+.scrim{
+  position:fixed;inset:0;z-index:70;background:rgba(0,0,0,.6);
+  opacity:0;pointer-events:none;transition:opacity .22s var(--ease);
+}
+.scrim.on{opacity:1;pointer-events:auto}
+.drawer{
+  position:fixed;top:0;right:0;bottom:0;z-index:80;width:min(408px,100vw);
+  background:var(--surface);border-left:1px solid var(--line-hi);
+  display:flex;flex-direction:column;
+  transform:translateX(100%);transition:transform .28s var(--ease);
+  box-shadow:-20px 0 60px rgba(0,0,0,.55);
+}
+.drawer.on{transform:none}
+.dhead{
+  flex:none;display:flex;align-items:flex-start;gap:12px;
+  padding:17px 18px 15px;border-bottom:1px solid var(--line);
+}
+.dhead h2{font-size:14.5px;font-weight:550;letter-spacing:-.01em}
+.dhead p{font-size:11.5px;color:var(--text-3);margin-top:3px}
+.dbody{flex:1;overflow-y:auto;padding:4px 18px 18px}
+.dbody::-webkit-scrollbar{width:9px}
+.dbody::-webkit-scrollbar-thumb{background:var(--line-hi);border-radius:5px;border:3px solid var(--surface)}
+.dfoot{
+  flex:none;padding:13px 18px;border-top:1px solid var(--line);
+  background:var(--surface-hi);
+}
+
+.sect{padding-top:18px}
+.slabel{
+  display:flex;align-items:baseline;justify-content:space-between;
+  font-size:10px;letter-spacing:.09em;text-transform:uppercase;
+  color:var(--text-3);margin-bottom:9px;
+}
+.slabel .aux{text-transform:none;letter-spacing:0;font-size:11px}
+.linkbtn{color:var(--accent);font-size:11px;text-transform:none;letter-spacing:0}
+.linkbtn:hover{color:var(--accent-hi);text-decoration:underline}
+
+/* quick chips */
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px}
+.chip{
+  height:26px;padding:0 10px;border-radius:100px;
+  border:1px solid var(--line-hi);color:var(--text-2);font-size:11.5px;
+  transition:.12s var(--ease);
+}
+.chip:hover{border-color:#3A4A42;color:var(--text)}
+.chip[aria-pressed="true"]{background:var(--accent-ghost);border-color:var(--accent-dim);color:var(--accent-hi)}
+
+/* segmented */
+.seg{display:flex;background:var(--surface-hi);border:1px solid var(--line);
+  border-radius:var(--r-sm);padding:3px;gap:3px}
+.seg button{
+  flex:1;height:28px;border-radius:4px;font-size:12px;color:var(--text-2);
+  transition:.13s var(--ease);
+}
+.seg button:hover{color:var(--text)}
+.seg button[aria-selected="true"]{background:var(--accent-ghost);color:var(--accent-hi);
+  box-shadow:inset 0 0 0 1px var(--accent-dim)}
+
+/* year stepper */
+.ystep{display:flex;align-items:center;justify-content:space-between;margin:14px 0 10px}
+.ystep .y{font-size:13px;font-weight:500;letter-spacing:.02em}
+.ystep .nav{display:flex;gap:4px}
+.ystep .nav button{
+  width:26px;height:26px;border-radius:var(--r-sm);border:1px solid var(--line-hi);
+  display:grid;place-items:center;color:var(--text-2);transition:.12s var(--ease);
+}
+.ystep .nav button:hover:not(:disabled){background:var(--surface-hover);color:var(--text)}
+.ystep .nav button:disabled{opacity:.28;cursor:not-allowed}
+
+/* period grids */
+.mgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.qgrid{display:grid;grid-template-columns:repeat(2,1fr);gap:6px}
+.cell{
+  height:38px;border-radius:var(--r-sm);border:1px solid var(--line);
+  background:var(--surface-hi);font-size:12px;color:var(--text-2);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;
+  transition:.12s var(--ease);
+}
+.cell:hover:not(:disabled){border-color:#3A4A42;color:var(--text);background:var(--surface-hover)}
+.cell[aria-selected="true"]{
+  background:var(--accent-ghost);border-color:var(--accent);color:var(--accent-hi);font-weight:500;
+}
+.cell:disabled{opacity:.25;cursor:not-allowed}
+.cell .sub{font-size:9.5px;letter-spacing:.02em;opacity:.72}
+.qgrid .cell{height:50px}
+.cell.partial:not([aria-selected="true"]){border-style:dashed}
+
+.hint{font-size:11px;color:var(--text-3);margin-top:9px;line-height:1.5}
+
+/* custom range */
+.range{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;margin-top:4px}
+.range .arrow{color:var(--text-3)}
+.field{
+  width:100%;height:34px;padding:0 10px;color-scheme:dark;
+  background:var(--surface-hi);border:1px solid var(--line-hi);
+  border-radius:var(--r-sm);color:var(--text);font:inherit;font-size:12px;
+}
+.field:focus{border-color:var(--accent-dim);outline:none}
+
+/* scope list */
+.scope{border:1px solid var(--line);border-radius:var(--r-md);overflow:hidden}
+.srow{
+  display:flex;align-items:center;gap:10px;width:100%;text-align:left;
+  padding:9px 11px;border-bottom:1px solid var(--line);
+  font-size:12.5px;transition:background .1s var(--ease);
+}
+.srow:last-child{border-bottom:none}
+.srow:hover{background:var(--surface-hover)}
+.srow.master{background:var(--surface-hi);font-weight:450}
+.box{
+  width:15px;height:15px;flex:none;border-radius:4px;
+  border:1.5px solid var(--line-hi);display:grid;place-items:center;
+  transition:.12s var(--ease);color:#04120C;
+}
+.box svg{opacity:0;transform:scale(.6);transition:.12s var(--ease)}
+.srow[aria-checked="true"] .box{background:var(--accent);border-color:var(--accent)}
+.srow[aria-checked="true"] .box svg{opacity:1;transform:none}
+.srow[aria-checked="mixed"] .box{background:var(--accent-ghost-hi);border-color:var(--accent-dim)}
+.srow[aria-checked="mixed"] .box::after{content:"";width:7px;height:1.5px;background:var(--accent);border-radius:1px}
+.srow .cnt{margin-left:auto;font-size:10.5px;color:var(--text-3)}
+
+/* format radios */
+.fmt{display:flex;flex-direction:column;gap:6px}
+.frow{
+  display:flex;align-items:flex-start;gap:10px;width:100%;text-align:left;
+  padding:10px 11px;border:1px solid var(--line);border-radius:var(--r-md);
+  background:var(--surface-hi);transition:.12s var(--ease);
+}
+.frow:hover{border-color:#3A4A42}
+.frow[aria-checked="true"]{border-color:var(--accent-dim);background:var(--accent-ghost)}
+.radio{width:15px;height:15px;flex:none;margin-top:1px;border-radius:50%;
+  border:1.5px solid var(--line-hi);display:grid;place-items:center;transition:.12s var(--ease)}
+.frow[aria-checked="true"] .radio{border-color:var(--accent)}
+.radio::after{content:"";width:7px;height:7px;border-radius:50%;background:var(--accent);
+  transform:scale(0);transition:.12s var(--ease)}
+.frow[aria-checked="true"] .radio::after{transform:scale(1)}
+.frow .fl{font-size:12.5px}
+.frow .fs{font-size:11px;color:var(--text-3);margin-top:2px}
+
+/* summary + cta */
+.summary{
+  display:flex;align-items:center;gap:7px;font-size:11.5px;color:var(--text-2);
+  margin-bottom:11px;line-height:1.4;
+}
+.summary b{color:var(--text);font-weight:500}
+.ctas{display:flex;gap:8px}
+.btn{
+  height:34px;padding:0 15px;border-radius:var(--r-sm);font-size:12.5px;font-weight:500;
+  display:inline-flex;align-items:center;justify-content:center;gap:7px;
+  transition:.13s var(--ease);
+}
+.btn.ghost{border:1px solid var(--line-hi);color:var(--text-2)}
+.btn.ghost:hover{background:var(--surface-hover);color:var(--text)}
+.btn.primary{background:var(--accent);color:#04140D;flex:1}
+.btn.primary:hover{background:var(--accent-hi)}
+.btn.primary:disabled{background:var(--line-hi);color:var(--text-3);cursor:not-allowed}
+
+/* history */
+.hrow{
+  display:flex;align-items:center;gap:11px;padding:12px 2px;
+  border-bottom:1px solid var(--line);
+}
+.hrow:last-child{border-bottom:none}
+.hicon{
+  width:32px;height:32px;flex:none;border-radius:var(--r-sm);
+  background:var(--surface-hi);border:1px solid var(--line-hi);
+  display:grid;place-items:center;font-size:8.5px;font-weight:600;letter-spacing:.04em;
+  color:var(--text-2);
+}
+.hicon.pdf{color:#FF8A7A;border-color:#3B211D}
+.hicon.csv{color:var(--accent);border-color:var(--accent-dim)}
+.hmeta{min-width:0;flex:1}
+.hmeta .n{font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hmeta .s{font-size:11px;color:var(--text-3);margin-top:2px}
+.pill{
+  font-size:10px;padding:2.5px 7px;border-radius:100px;letter-spacing:.02em;
+  border:1px solid var(--line-hi);color:var(--text-2);white-space:nowrap;
+}
+.pill.ready{color:var(--accent);border-color:var(--accent-dim);background:var(--accent-ghost)}
+.pill.working{color:var(--amber);border-color:#4A3714;background:rgba(245,165,36,.1)}
+.dl{width:28px;height:28px;flex:none;border-radius:var(--r-sm);display:grid;place-items:center;
+  color:var(--text-3);transition:.12s var(--ease)}
+.dl:hover{background:var(--surface-hover);color:var(--accent)}
+.dl:disabled{opacity:.25;cursor:not-allowed}
+
+/* toasts */
+.toasts{position:fixed;right:16px;bottom:16px;z-index:120;display:flex;flex-direction:column;gap:9px;align-items:flex-end}
+.toast{
+  display:flex;align-items:center;gap:11px;min-width:290px;max-width:360px;
+  background:var(--surface-hi);border:1px solid var(--line-hi);border-radius:var(--r-md);
+  padding:11px 13px;box-shadow:0 14px 40px rgba(0,0,0,.65);
+  animation:tin .26s var(--ease);
+}
+.toast.out{animation:tout .2s var(--ease) forwards}
+@keyframes tin{from{opacity:0;transform:translateY(10px) scale(.97)}}
+@keyframes tout{to{opacity:0;transform:translateY(6px) scale(.98)}}
+.toast .tt{font-size:12.5px;font-weight:450}
+.toast .ts{font-size:11px;color:var(--text-3);margin-top:2px}
+.toast .grow{flex:1;min-width:0}
+.spin{
+  width:15px;height:15px;flex:none;border-radius:50%;
+  border:1.8px solid var(--line-hi);border-top-color:var(--accent);
+  animation:sp .7s linear infinite;
+}
+@keyframes sp{to{transform:rotate(360deg)}}
+.tick{width:17px;height:17px;flex:none;border-radius:50%;background:var(--accent-ghost);
+  display:grid;place-items:center;color:var(--accent)}
+.tlink{color:var(--accent);font-size:12px;font-weight:500;white-space:nowrap}
+.tlink:hover{color:var(--accent-hi);text-decoration:underline}
+
+.reset{
+  position:fixed;left:60px;bottom:14px;z-index:110;font-size:11px;color:var(--text-3);
+  border:1px solid var(--line);border-radius:100px;padding:5px 11px;background:var(--surface);
+}
+.reset:hover{color:var(--text-2);border-color:var(--line-hi)}
+
+@media (max-width:720px){
+  .canvas{display:none}
+  .drawer{width:100vw}
+  .reset{left:14px}
+}
+@media (prefers-reduced-motion:reduce){
+  *{animation-duration:.01ms!important;transition-duration:.01ms!important}
+}
+</style>
+</head>
+<body>
+
+<div class="app">
+  <aside class="rail" aria-hidden="true">
+    <div class="glyph on"></div><div class="glyph"></div><div class="glyph"></div>
+    <div class="glyph"></div><div class="glyph"></div><div class="glyph"></div>
+    <div class="glyph"></div><div class="glyph"></div>
+    <div class="spacer"></div><div class="glyph"></div>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21 12 3l9 18"/></svg>
+      <span class="wsname">rappid</span>
+      <svg class="wschev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 15 5 5 5-5M7 9l5-5 5 5"/></svg>
+      <div class="grow"></div>
+
+      <div class="searchbox" aria-hidden="true">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <span>Search assets, domains, or modules</span>
+        <span class="kbd mono">⌘K</span>
+      </div>
+
+      <button class="iconbtn" aria-label="Notifications">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>
+        <span class="dot"></span>
+      </button>
+
+      <button class="exportbtn" id="exportBtn" aria-expanded="false" aria-haspopup="menu">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5M12 15V3"/></svg>
+        Export
+        <svg class="chev" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+      </button>
+    </header>
+
+    <div class="canvas" aria-hidden="true">
+      <div class="grid">
+        <div class="gcard span2"><div class="t"></div>
+          <svg viewBox="0 0 300 90" style="width:100%;height:96px"><polyline points="0,60 40,30 80,55 120,25 160,45 200,20 240,40 300,18" fill="none" stroke="#F04438" stroke-width="2"/><polyline points="0,40 40,62 80,35 120,70 160,50 200,66 240,44 300,58" fill="none" stroke="#F5A524" stroke-width="2"/><polyline points="0,75 40,70 80,78 120,64 160,72 200,60 240,68 300,62" fill="none" stroke="#2FE3A5" stroke-width="2"/></svg>
+        </div>
+        <div class="gcard"><div class="gring"></div></div>
+        <div class="gcard"><div class="t"></div><div class="gring" style="border-color:#7C3AED #146F52 #146F52 #2563EB"></div></div>
+        <div class="gcard"><div class="t"></div><div class="gline" style="width:60%"></div><div class="gline" style="width:35%"></div></div>
+        <div class="gcard"><div class="t"></div><div class="gline"></div><div class="gline" style="width:70%"></div><div class="gline" style="width:50%"></div></div>
+        <div class="gcard"><div class="t"></div><div class="gline"></div><div class="gline"></div><div class="gline" style="width:64%"></div></div>
+        <div class="gcard"><div class="t"></div>
+          <div class="gbars"><i style="background:#F04438;height:100%"></i><i style="background:#F5A524;height:72%"></i><i style="background:#F5C542;height:88%"></i><i style="background:#4ADE80;height:46%"></i></div>
+        </div>
+        <div class="gcard"><div class="t"></div><div class="gline"></div><div class="gline" style="width:44%"></div></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ── export menu ── -->
+<div class="menu" id="menu" role="menu" aria-labelledby="exportBtn">
+  <div class="mhead">Home · all modules</div>
+
+  <button class="mitem" role="menuitem" id="miCsv">
+    <svg class="mi" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg>
+    <span>
+      <span class="ml">Export data <span class="mono" style="font-size:10px;color:var(--text-3)">CSV</span></span>
+      <span class="ms">Raw rows for the 8 modules on this page, with your current filters applied.</span>
+    </span>
+  </button>
+
+  <button class="mitem" role="menuitem" id="miReport">
+    <svg class="mi" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M9 15l2 2 4-4"/></svg>
+    <span>
+      <span class="ml">Generate report
+        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="color:var(--text-3)"><path d="m9 18 6-6-6-6"/></svg>
+      </span>
+      <span class="ms">Formatted PDF for a month, quarter, or custom range.</span>
+    </span>
+  </button>
+
+  <div class="mdiv"></div>
+
+  <button class="mitem" role="menuitem" id="miHistory">
+    <svg class="mi" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg>
+    <span><span class="ml">Export history</span></span>
+  </button>
+</div>
+
+<div class="scrim" id="scrim"></div>
+
+<!-- ── report drawer ── -->
+<aside class="drawer" id="reportDrawer" role="dialog" aria-modal="true" aria-labelledby="rdTitle">
+  <div class="dhead">
+    <div style="flex:1">
+      <h2 id="rdTitle">Generate report</h2>
+      <p>Delivered as a PDF you can share with stakeholders.</p>
+    </div>
+    <button class="iconbtn" data-close aria-label="Close">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+    </button>
+  </div>
+
+  <div class="dbody">
+    <div class="sect">
+      <div class="slabel">Reporting period</div>
+
+      <div class="chips" id="chips">
+        <button class="chip" data-quick="lastmonth" aria-pressed="false">Last month</button>
+        <button class="chip" data-quick="lastquarter" aria-pressed="false">Last quarter</button>
+        <button class="chip" data-quick="ytd" aria-pressed="false">Year to date</button>
+      </div>
+
+      <div class="seg" id="seg" role="tablist">
+        <button role="tab" data-type="monthly" aria-selected="true">Monthly</button>
+        <button role="tab" data-type="quarterly" aria-selected="false">Quarterly</button>
+        <button role="tab" data-type="custom" aria-selected="false">Custom</button>
+      </div>
+
+      <div id="yearStep" class="ystep">
+        <span class="y mono" id="yearLabel">2026</span>
+        <span class="nav">
+          <button id="yPrev" aria-label="Previous year"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg></button>
+          <button id="yNext" aria-label="Next year"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></button>
+        </span>
+      </div>
+
+      <div id="pickerMonth" class="mgrid"></div>
+      <div id="pickerQuarter" class="qgrid" hidden></div>
+      <div id="pickerCustom" hidden>
+        <div class="range">
+          <input class="field" type="date" id="dFrom" value="2026-05-01" max="2026-08-07" aria-label="Start date">
+          <span class="arrow">→</span>
+          <input class="field" type="date" id="dTo" value="2026-07-31" max="2026-08-07" aria-label="End date">
+        </div>
+      </div>
+      <p class="hint" id="periodHint"></p>
+    </div>
+
+    <div class="sect">
+      <div class="slabel">
+        <span>Include</span>
+        <button class="linkbtn" id="scopeToggle">Select none</button>
+      </div>
+      <div class="scope" id="scope"></div>
+    </div>
+
+    <div class="sect">
+      <div class="slabel">Format</div>
+      <div class="fmt" id="fmt">
+        <button class="frow" data-fmt="pdf" aria-checked="true" role="radio">
+          <span class="radio"></span>
+          <span><span class="fl">PDF report</span><span class="fs">Charts, executive summary, findings by severity.</span></span>
+        </button>
+        <button class="frow" data-fmt="both" aria-checked="false" role="radio">
+          <span class="radio"></span>
+          <span><span class="fl">PDF + CSV appendix</span><span class="fs">Adds the underlying rows as a separate file in a .zip.</span></span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <div class="dfoot">
+    <div class="summary">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" style="flex:none;color:var(--text-3)"><circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/></svg>
+      <span id="summary"></span>
+    </div>
+    <div class="ctas">
+      <button class="btn ghost" data-close>Cancel</button>
+      <button class="btn primary" id="generate">Generate report</button>
+    </div>
+  </div>
+</aside>
+
+<!-- ── history drawer ── -->
+<aside class="drawer" id="historyDrawer" role="dialog" aria-modal="true" aria-labelledby="hdTitle">
+  <div class="dhead">
+    <div style="flex:1">
+      <h2 id="hdTitle">Export history</h2>
+      <p>Files stay available for 90 days.</p>
+    </div>
+    <button class="iconbtn" data-close aria-label="Close">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+    </button>
+  </div>
+  <div class="dbody"><div id="historyList"></div></div>
+</aside>
+
+<div class="toasts" id="toasts" aria-live="polite"></div>
+<button class="reset" id="reset">Reset prototype</button>
+
+<script>
+(function(){
+'use strict';
+
+/* today = 7 Aug 2026 */
+const NOW = {y:2026, m:7}; // m is 0-indexed → August
+const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const FULL = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+const QRANGE = ['Jan – Mar','Apr – Jun','Jul – Sep','Oct – Dec'];
+
+const MODULES = [
+  {id:'risk',    name:'Risk & posture',        rows:'—'},
+  {id:'vapt',    name:'App Sec VAPT',          rows:'412 rows'},
+  {id:'cloud',   name:'Cloud Watcher',         rows:'1,204 rows'},
+  {id:'domain',  name:'Domain Watcher',        rows:'100 rows'},
+  {id:'dark',    name:'Surface & Dark Web',    rows:'1,273 rows'},
+  {id:'bounty',  name:'Bug Bounty',            rows:'38 rows'},
+  {id:'social',  name:'Social Engineering',    rows:'96 rows'},
+  {id:'red',     name:'Red Team',              rows:'21 rows'}
+];
+
+const seed = () => ([
+  {id:1, kind:'pdf', name:'Security posture — Q2 2026', sub:'Generated 3 Jul 2026 · 8 modules · 6.1 MB', status:'ready'},
+  {id:2, kind:'csv', name:'cloud-watcher-findings.csv',  sub:'Generated 28 Jun 2026 · 1,204 rows · 840 KB', status:'ready'},
+  {id:3, kind:'pdf', name:'Security posture — May 2026', sub:'Generated 2 Jun 2026 · 6 modules · 4.4 MB', status:'ready'}
+]);
+
+let S, history, uid = 100;
+
+function initState(){
+  S = {
+    type:'monthly',
+    year:2026,
+    month:6,          // July 2026 — last complete month
+    quarter:1,        // Q2
+    from:'2026-05-01',
+    to:'2026-07-31',
+    scope:new Set(MODULES.map(m=>m.id)),
+    fmt:'pdf'
+  };
+  history = seed();
+}
+
+const $ = s => document.querySelector(s);
+const el = (t,c) => { const n=document.createElement(t); if(c) n.className=c; return n; };
+
+/* ── menu ─────────────────────────────────────────── */
+const menu = $('#menu'), exportBtn = $('#exportBtn');
+
+function placeMenu(){
+  const r = exportBtn.getBoundingClientRect();
+  menu.style.top = (r.bottom + 6) + 'px';
+  menu.style.left = Math.max(8, r.right - menu.offsetWidth) + 'px';
+}
+function openMenu(){
+  menu.classList.add('open');
+  exportBtn.setAttribute('aria-expanded','true');
+  placeMenu();
+}
+function closeMenu(){
+  menu.classList.remove('open');
+  exportBtn.setAttribute('aria-expanded','false');
+}
+exportBtn.addEventListener('click', e => {
+  e.stopPropagation();
+  menu.classList.contains('open') ? closeMenu() : openMenu();
+});
+document.addEventListener('click', e => {
+  if(!menu.contains(e.target) && e.target !== exportBtn) closeMenu();
+});
+window.addEventListener('resize', () => { if(menu.classList.contains('open')) placeMenu(); });
+
+/* ── drawers ──────────────────────────────────────── */
+const scrim = $('#scrim');
+function openDrawer(id){
+  closeMenu();
+  scrim.classList.add('on');
+  $(id).classList.add('on');
+  setTimeout(()=>{ const f = $(id).querySelector('button,input'); f && f.focus(); }, 200);
+}
+function closeDrawers(){
+  scrim.classList.remove('on');
+  document.querySelectorAll('.drawer').forEach(d => d.classList.remove('on'));
+}
+scrim.addEventListener('click', closeDrawers);
+document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', closeDrawers));
+document.addEventListener('keydown', e => {
+  if(e.key === 'Escape'){ closeDrawers(); closeMenu(); }
+});
+
+/* ── period rendering ─────────────────────────────── */
+function isFutureMonth(y,m){ return y > NOW.y || (y === NOW.y && m > NOW.m); }
+function isCurrentMonth(y,m){ return y === NOW.y && m === NOW.m; }
+function isFutureQuarter(y,q){ return y > NOW.y || (y === NOW.y && q > Math.floor(NOW.m/3)); }
+function isCurrentQuarter(y,q){ return y === NOW.y && q === Math.floor(NOW.m/3); }
+
+function renderMonths(){
+  const g = $('#pickerMonth'); g.innerHTML = '';
+  MONTHS.forEach((label,i) => {
+    const b = el('button','cell');
+    const future = isFutureMonth(S.year,i), cur = isCurrentMonth(S.year,i);
+    b.disabled = future;
+    if(cur) b.classList.add('partial');
+    b.setAttribute('aria-selected', String(!future && S.month === i && S.type === 'monthly'));
+    b.innerHTML = `<span>${label}</span>` + (cur ? `<span class="sub">so far</span>` : '');
+    b.addEventListener('click', () => { S.month = i; clearQuick(); renderAll(); });
+    g.appendChild(b);
+  });
+}
+
+function renderQuarters(){
+  const g = $('#pickerQuarter'); g.innerHTML = '';
+  [0,1,2,3].forEach(q => {
+    const b = el('button','cell');
+    const future = isFutureQuarter(S.year,q), cur = isCurrentQuarter(S.year,q);
+    b.disabled = future;
+    if(cur) b.classList.add('partial');
+    b.setAttribute('aria-selected', String(!future && S.quarter === q && S.type === 'quarterly'));
+    b.innerHTML = `<span>Q${q+1}</span><span class="sub">${QRANGE[q]}${cur ? ' · so far' : ''}</span>`;
+    b.addEventListener('click', () => { S.quarter = q; clearQuick(); renderAll(); });
+    g.appendChild(b);
+  });
+}
+
+function renderPeriod(){
+  const isCustom = S.type === 'custom';
+  $('#yearStep').hidden = isCustom;
+  $('#pickerMonth').hidden = S.type !== 'monthly';
+  $('#pickerQuarter').hidden = S.type !== 'quarterly';
+  $('#pickerCustom').hidden = !isCustom;
+
+  $('#yearLabel').textContent = S.year;
+  $('#yPrev').disabled = S.year <= 2023;
+  $('#yNext').disabled = S.year >= NOW.y;
+
+  if(S.type === 'monthly') renderMonths();
+  if(S.type === 'quarterly') renderQuarters();
+
+  const hint = $('#periodHint');
+  if(S.type === 'monthly' && isCurrentMonth(S.year,S.month)){
+    hint.textContent = 'August is still in progress — the report will cover 1–7 Aug 2026.';
+  } else if(S.type === 'quarterly' && isCurrentQuarter(S.year,S.quarter)){
+    hint.textContent = 'Q3 is still in progress — the report will cover 1 Jul – 7 Aug 2026.';
+  } else if(isCustom){
+    hint.textContent = 'Ranges longer than 12 months are split into separate files.';
+  } else {
+    hint.textContent = '';
+  }
+}
+
+/* quick chips */
+function clearQuick(){ document.querySelectorAll('.chip').forEach(c => c.setAttribute('aria-pressed','false')); }
+document.querySelectorAll('.chip').forEach(chip => {
+  chip.addEventListener('click', () => {
+    clearQuick();
+    chip.setAttribute('aria-pressed','true');
+    const q = chip.dataset.quick;
+    if(q === 'lastmonth'){ S.type='monthly'; S.year=2026; S.month=6; }
+    if(q === 'lastquarter'){ S.type='quarterly'; S.year=2026; S.quarter=1; }
+    if(q === 'ytd'){ S.type='custom'; S.from='2026-01-01'; S.to='2026-08-07'; $('#dFrom').value=S.from; $('#dTo').value=S.to; }
+    renderAll();
+  });
+});
+
+$('#seg').addEventListener('click', e => {
+  const b = e.target.closest('[data-type]'); if(!b) return;
+  S.type = b.dataset.type; clearQuick(); renderAll();
+});
+$('#yPrev').addEventListener('click', () => { S.year--; clearQuick(); renderAll(); });
+$('#yNext').addEventListener('click', () => { S.year++; clearQuick(); renderAll(); });
+$('#dFrom').addEventListener('change', e => { S.from = e.target.value; clearQuick(); renderAll(); });
+$('#dTo').addEventListener('change', e => { S.to = e.target.value; clearQuick(); renderAll(); });
+
+/* ── scope ────────────────────────────────────────── */
+const TICK = '<svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="m5 13 4 4L19 7"/></svg>';
+
+function renderScope(){
+  const wrap = $('#scope'); wrap.innerHTML = '';
+  const all = S.scope.size === MODULES.length, none = S.scope.size === 0;
+
+  const master = el('button','srow master');
+  master.setAttribute('aria-checked', all ? 'true' : (none ? 'false' : 'mixed'));
+  master.innerHTML = `<span class="box">${TICK}</span><span>All modules</span><span class="cnt">${S.scope.size} of ${MODULES.length}</span>`;
+  master.addEventListener('click', () => {
+    if(all) S.scope.clear(); else MODULES.forEach(m => S.scope.add(m.id));
+    renderAll();
+  });
+  wrap.appendChild(master);
+
+  MODULES.forEach(m => {
+    const on = S.scope.has(m.id);
+    const row = el('button','srow');
+    row.setAttribute('aria-checked', String(on));
+    row.innerHTML = `<span class="box">${TICK}</span><span>${m.name}</span><span class="cnt">${m.rows}</span>`;
+    row.addEventListener('click', () => { on ? S.scope.delete(m.id) : S.scope.add(m.id); renderAll(); });
+    wrap.appendChild(row);
+  });
+
+  $('#scopeToggle').textContent = all ? 'Select none' : 'Select all';
+}
+$('#scopeToggle').addEventListener('click', () => {
+  if(S.scope.size === MODULES.length) S.scope.clear();
+  else MODULES.forEach(m => S.scope.add(m.id));
+  renderAll();
+});
+
+/* ── format ───────────────────────────────────────── */
+$('#fmt').addEventListener('click', e => {
+  const b = e.target.closest('[data-fmt]'); if(!b) return;
+  S.fmt = b.dataset.fmt; renderAll();
+});
+function renderFmt(){
+  document.querySelectorAll('[data-fmt]').forEach(b =>
+    b.setAttribute('aria-checked', String(b.dataset.fmt === S.fmt)));
+}
+
+/* ── summary ──────────────────────────────────────── */
+function fmtDate(s){
+  const d = new Date(s + 'T00:00:00');
+  return `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
+}
+function periodLabel(){
+  if(S.type === 'monthly')   return `${FULL[S.month]} ${S.year}`;
+  if(S.type === 'quarterly') return `Q${S.quarter+1} ${S.year}`;
+  return `${fmtDate(S.from)} – ${fmtDate(S.to)}`;
+}
+function renderSummary(){
+  const n = S.scope.size;
+  const fmtTxt = S.fmt === 'pdf' ? 'PDF' : 'PDF + CSV';
+  $('#summary').innerHTML = n === 0
+    ? 'Pick at least one module to include.'
+    : `<b>${periodLabel()}</b> · ${n} module${n===1?'':'s'} · ${fmtTxt} · usually ready in about a minute`;
+  $('#generate').disabled = n === 0;
+}
+
+function renderAll(){
+  document.querySelectorAll('[data-type]').forEach(b =>
+    b.setAttribute('aria-selected', String(b.dataset.type === S.type)));
+  renderPeriod(); renderScope(); renderFmt(); renderSummary();
+}
+
+/* ── toasts ───────────────────────────────────────── */
+function toast(opts){
+  const t = el('div','toast');
+  const icon = opts.spinner
+    ? '<span class="spin"></span>'
+    : '<span class="tick"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="m5 13 4 4L19 7"/></svg></span>';
+  t.innerHTML = `${icon}<span class="grow"><span class="tt">${opts.title}</span>${opts.sub ? `<div class="ts">${opts.sub}</div>` : ''}</span>`;
+  if(opts.action){
+    const a = el('button','tlink'); a.textContent = opts.action;
+    a.addEventListener('click', () => { openDrawer('#historyDrawer'); dismiss(t); });
+    t.appendChild(a);
+  }
+  $('#toasts').appendChild(t);
+  if(opts.ttl) setTimeout(() => dismiss(t), opts.ttl);
+  return t;
+}
+function dismiss(t){
+  if(!t || !t.isConnected) return;
+  t.classList.add('out');
+  setTimeout(() => t.remove(), 220);
+}
+
+/* ── history ──────────────────────────────────────── */
+function renderHistory(){
+  const list = $('#historyList'); list.innerHTML = '';
+  history.forEach(h => {
+    const row = el('div','hrow');
+    const working = h.status === 'working';
+    row.innerHTML = `
+      <span class="hicon ${h.kind}">${h.kind.toUpperCase()}</span>
+      <span class="hmeta"><div class="n">${h.name}</div><div class="s">${h.sub}</div></span>
+      <span class="pill ${working ? 'working' : 'ready'}">${working ? 'Generating' : 'Ready'}</span>
+      <button class="dl" ${working ? 'disabled' : ''} aria-label="Download ${h.name}">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5M12 15V3"/></svg>
+      </button>`;
+    list.appendChild(row);
+  });
+}
+
+/* ── actions ──────────────────────────────────────── */
+$('#miHistory').addEventListener('click', () => openDrawer('#historyDrawer'));
+$('#miReport').addEventListener('click', () => openDrawer('#reportDrawer'));
+
+$('#miCsv').addEventListener('click', () => {
+  closeMenu();
+  const t = toast({title:'Preparing CSV…', sub:'8 modules · 3,144 rows', spinner:true});
+  setTimeout(() => {
+    dismiss(t);
+    history.unshift({id:++uid, kind:'csv', name:'apnisec-home-2026-08-07.csv',
+      sub:'Generated just now · 3,144 rows · 1.9 MB', status:'ready'});
+    renderHistory();
+    toast({title:'CSV downloaded', sub:'apnisec-home-2026-08-07.csv', action:'View', ttl:6000});
+  }, 1100);
+});
+
+$('#generate').addEventListener('click', () => {
+  const label = periodLabel(), n = S.scope.size;
+  closeDrawers();
+
+  const rec = {id:++uid, kind:'pdf', name:`Security posture — ${label}`,
+    sub:`Generating · ${n} module${n===1?'':'s'}`, status:'working'};
+  history.unshift(rec); renderHistory();
+
+  const t = toast({title:'Generating report…', sub:`${label} · ${n} module${n===1?'':'s'}`, spinner:true});
+
+  setTimeout(() => {
+    dismiss(t);
+    rec.status = 'ready';
+    rec.sub = `Generated just now · ${n} module${n===1?'':'s'} · 5.2 MB`;
+    renderHistory();
+    toast({title:'Report ready', sub:`Security posture — ${label}`, action:'Download', ttl:9000});
+  }, 3000);
+});
+
+$('#reset').addEventListener('click', () => {
+  closeDrawers(); closeMenu();
+  $('#toasts').innerHTML = '';
+  initState(); clearQuick();
+  $('#dFrom').value = S.from; $('#dTo').value = S.to;
+  renderAll(); renderHistory();
+});
+
+initState();
+renderAll();
+renderHistory();
+})();
+</script>
+</body>
+</html>
